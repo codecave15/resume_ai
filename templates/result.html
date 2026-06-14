@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analysis Results - AI Resume Analyzer</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+
+    <!-- Navigation -->
+    <nav>
+        <a href="{{ url_for('landing_page') }}" class="nav-brand">
+            <span>AI</span> Resume Analyzer
+        </a>
+        <div class="nav-links no-print">
+            <a href="{{ url_for('landing_page') }}" class="btn btn-secondary btn-sm"><i class="fas fa-arrow-left"></i> Dashboard</a>
+            {% if session.get('user_id') %}
+                <div class="nav-user">
+                    <span class="username"><i class="far fa-user-circle"></i> {{ session.get('username') }}</span>
+                    <button class="btn btn-secondary btn-sm" onclick="openSettingsModal()"><i class="fas fa-key"></i> API Key</button>
+                    <a href="{{ url_for('logout') }}" class="btn btn-danger btn-sm"><i class="fas fa-sign-out-alt"></i> Logout</a>
+                </div>
+            {% endif %}
+        </div>
+    </nav>
+
+    <!-- Flash Messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="flash-messages no-print">
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">
+                        <span>{{ message }}</span>
+                        <button style="background:none; border:none; color:inherit; cursor:pointer;" onclick="this.parentElement.remove()">×</button>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    <div class="container">
+        
+        <!-- Header -->
+        <div class="glass-panel" style="margin-bottom: 2rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+            <div>
+                <h2 style="font-size: 1.75rem; font-family: var(--font-outfit);"><i class="far fa-file-pdf"></i> {{ resume.filename }}</h2>
+                <p style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 0.25rem;">
+                    Analyzed on {{ resume.upload_date }}
+                </p>
+            </div>
+            <div class="no-print" style="display: flex; gap: 0.75rem;">
+                <button class="btn btn-secondary" onclick="window.print()"><i class="fas fa-print"></i> Export PDF Report</button>
+            </div>
+        </div>
+
+        <!-- Dashboard Grid Layout -->
+        <div class="result-layout">
+            
+            <!-- Sidebar: ATS Score and Metrics -->
+            <div class="result-sidebar">
+                
+                <!-- Radial Score Meter -->
+                <div class="glass-panel ats-summary-card">
+                    <h3 style="font-size: 1.1rem; color: var(--text-secondary);">ATS Score</h3>
+                    <div class="radial-meter">
+                        <canvas id="scoreChart"></canvas>
+                        <div style="position: absolute; top: 52%; left: 50%; transform: translate(-50%, -50%); text-align: center;">
+                            <span id="scoreText" class="ats-score-display">{{ resume.ats_score }}</span>
+                            <span style="display: block; font-size: 0.8rem; color: var(--text-muted); font-weight: 500; text-transform: uppercase;">Points</span>
+                        </div>
+                    </div>
+                    
+                    <!-- Progress list -->
+                    <div class="progress-list" style="text-align: left;">
+                        <div class="progress-item">
+                            <div class="progress-header">
+                                <span>Skills Density (Max 30)</span>
+                                <span>{{ breakdown.skills }}/30</span>
+                            </div>
+                            <div class="progress-bar-container">
+                                <div class="progress-bar-fill" style="width: {{ (breakdown.skills / 30) * 100 }}%; background: #6366f1;"></div>
+                            </div>
+                        </div>
+
+                        <div class="progress-item">
+                            <div class="progress-header">
+                                <span>Education Section (Max 20)</span>
+                                <span>{{ breakdown.education }}/20</span>
+                            </div>
+                            <div class="progress-bar-container">
+                                <div class="progress-bar-fill" style="width: {{ (breakdown.education / 20) * 100 }}%; background: #a855f7;"></div>
+                            </div>
+                        </div>
+
+                        <div class="progress-item">
+                            <div class="progress-header">
+                                <span>Work Experience (Max 20)</span>
+                                <span>{{ breakdown.experience }}/20</span>
+                            </div>
+                            <div class="progress-bar-container">
+                                <div class="progress-bar-fill" style="width: {{ (breakdown.experience / 20) * 100 }}%; background: #10b981;"></div>
+                            </div>
+                        </div>
+
+                        <div class="progress-item">
+                            <div class="progress-header">
+                                <span>Project Showcases (Max 20)</span>
+                                <span>{{ breakdown.projects }}/20</span>
+                            </div>
+                            <div class="progress-bar-container">
+                                <div class="progress-bar-fill" style="width: {{ (breakdown.projects / 20) * 100 }}%; background: #f59e0b;"></div>
+                            </div>
+                        </div>
+
+                        <div class="progress-item">
+                            <div class="progress-header">
+                                <span>Contact Details (Max 10)</span>
+                                <span>{{ breakdown.contact }}/10</span>
+                            </div>
+                            <div class="progress-bar-container">
+                                <div class="progress-bar-fill" style="width: {{ (breakdown.contact / 10) * 100 }}%; background: #ef4444;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Structural Checklist -->
+                <div class="glass-panel">
+                    <h3 style="font-size: 1.1rem; margin-bottom: 1rem;"><i class="fas fa-list-check"></i> Section Audit</h3>
+                    <div class="checklist-item">
+                        <span class="checklist-label"><i class="fas fa-graduation-cap"></i> Education Section</span>
+                        <span class="checklist-status {% if flags.education_found %}status-ok{% else %}status-missing{% endif %}">
+                            {% if flags.education_found %}<i class="fas fa-check-circle"></i> Present{% else %}<i class="fas fa-times-circle"></i> Missing{% endif %}
+                        </span>
+                    </div>
+                    <div class="checklist-item">
+                        <span class="checklist-label"><i class="fas fa-briefcase"></i> Experience Section</span>
+                        <span class="checklist-status {% if flags.experience_found %}status-ok{% else %}status-missing{% endif %}">
+                            {% if flags.experience_found %}<i class="fas fa-check-circle"></i> Present{% else %}<i class="fas fa-times-circle"></i> Missing{% endif %}
+                        </span>
+                    </div>
+                    <div class="checklist-item">
+                        <span class="checklist-label"><i class="fas fa-project-diagram"></i> Projects Section</span>
+                        <span class="checklist-status {% if flags.projects_found %}status-ok{% else %}status-missing{% endif %}">
+                            {% if flags.projects_found %}<i class="fas fa-check-circle"></i> Present{% else %}<i class="fas fa-times-circle"></i> Missing{% endif %}
+                        </span>
+                    </div>
+                    <div class="checklist-item">
+                        <span class="checklist-label"><i class="fas fa-envelope"></i> Email Address</span>
+                        <span class="checklist-status {% if flags.email_found %}status-ok{% else %}status-missing{% endif %}">
+                            {% if flags.email_found %}<i class="fas fa-check-circle"></i> Found{% else %}<i class="fas fa-times-circle"></i> Missing{% endif %}
+                        </span>
+                    </div>
+                    <div class="checklist-item">
+                        <span class="checklist-label"><i class="fas fa-phone"></i> Phone Number</span>
+                        <span class="checklist-status {% if flags.phone_found %}status-ok{% else %}status-missing{% endif %}">
+                            {% if flags.phone_found %}<i class="fas fa-check-circle"></i> Found{% else %}<i class="fas fa-times-circle"></i> Missing{% endif %}
+                        </span>
+                    </div>
+                    <div class="checklist-item">
+                        <span class="checklist-label"><i class="fas fa-link"></i> Social Link (LinkedIn/Git)</span>
+                        <span class="checklist-status {% if flags.link_found %}status-ok{% else %}status-missing{% endif %}">
+                            {% if flags.link_found %}<i class="fas fa-check-circle"></i> Found{% else %}<i class="fas fa-times-circle"></i> Missing{% endif %}
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Extracted Skills Showcase -->
+                <div class="glass-panel">
+                    <h3 style="font-size: 1.1rem;"><i class="fas fa-toolbox"></i> Skills Found</h3>
+                    <div class="skills-box">
+                        {% if skills %}
+                            {% for category, skill_list in skills.items() %}
+                                <div class="skills-category-title">{{ category }}</div>
+                                <div class="skills-list">
+                                    {% for skill in skill_list %}
+                                        <span class="skill-tag">{{ skill }}</span>
+                                    {% endfor %}
+                                </div>
+                            {% endfor %}
+                        {% else %}
+                            <p style="font-size: 0.85rem; color: var(--text-muted);">No matching skills found in database list. Consider adding detailed technical keywords.</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Panel: JD Matcher and Suggestions -->
+            <div class="result-main">
+                
+                <!-- Job Description Matching Section -->
+                <div class="glass-panel" id="jd-matcher-container">
+                    <h3 class="section-title">
+                        <span><i class="fas fa-crosshairs"></i> Job Description Matcher</span>
+                    </h3>
+
+                    <!-- Display loading spinner while matching -->
+                    <div id="matching-spinner" style="display: none; text-align: center; padding: 2rem;">
+                        <i class="fas fa-spinner fa-spin" style="font-size: 2.5rem; color: var(--color-primary); margin-bottom: 1rem;"></i>
+                        <p>Analyzing job description and running NLP comparison...</p>
+                    </div>
+
+                    <div id="jd-results-panel" style="{% if not jd_match %}display: none;{% endif %}">
+                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem;">
+                            <div>
+                                <span style="font-size: 0.85rem; color: var(--text-secondary);">Compatibility Score</span>
+                                <div class="match-score-big" id="jd-score-display">{{ jd_match.match_score if jd_match else 0 }}%</div>
+                            </div>
+                            <div style="flex: 1; max-width: 250px; height: 100px; display: flex; align-items: center;">
+                                <canvas id="jdGaugeChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="jd-compare-grid">
+                            <div>
+                                <h4 style="font-size: 0.95rem; color: var(--color-success); margin-bottom: 0.5rem;"><i class="fas fa-circle-check"></i> Matched Skills (<span id="count-matched">{{ jd_match.matched_skills|length if jd_match else 0 }}</span>)</h4>
+                                <div class="skills-list" id="matched-skills-list">
+                                    {% if jd_match %}
+                                        {% for skill in jd_match.matched_skills %}
+                                            <span class="skill-tag matched">{{ skill }}</span>
+                                        {% endfor %}
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div>
+                                <h4 style="font-size: 0.95rem; color: var(--color-danger); margin-bottom: 0.5rem;"><i class="fas fa-circle-xmark"></i> Missing Skills (<span id="count-missing">{{ jd_match.missing_skills|length if jd_match else 0 }}</span>)</h4>
+                                <div class="skills-list" id="missing-skills-list">
+                                    {% if jd_match %}
+                                        {% for skill in jd_match.missing_skills %}
+                                            <span class="skill-tag missing">{{ skill }}</span>
+                                        {% endfor %}
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Suggestions specific to JD -->
+                        <div class="suggestion-section jd-tips" style="margin-top: 1.5rem; border-top: 1px solid var(--border-light); padding-top: 1.25rem;">
+                            <h4><i class="far fa-lightbulb"></i> Tailored JD Suggestions</h4>
+                            <ul class="suggestion-list" id="jd-suggestions-list">
+                                {% if suggestions and suggestions.jd_suggestions %}
+                                    {% for sug in suggestions.jd_suggestions %}
+                                        <li>{{ sug }}</li>
+                                    {% endfor %}
+                                {% endif %}
+                            </ul>
+                        </div>
+                    </div>
+
+                    <!-- Input form to submit JD -->
+                    <div id="jd-form-panel" style="margin-top: 1rem; border-top: 1px solid var(--border-light); padding-top: 1.25rem;" class="no-print">
+                        <h4 style="font-size: 1rem; margin-bottom: 0.5rem;">
+                            {% if jd_match %}Compare Against Another Job{% else %}Scan Against Job Description{% endif %}
+                        </h4>
+                        <form id="jd-match-form" onsubmit="submitJdForm(event)">
+                            <div class="form-group">
+                                <textarea id="jd-text-input" class="form-control" rows="5" placeholder="Paste job description details here... (e.g. required skills, technologies, job roles)" required></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-secondary btn-sm" style="width: 100%;">
+                                <i class="fas fa-compress-arrows-alt"></i> Match Resume with Job
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Detailed AI Resume Analysis Suggestions -->
+                <div class="glass-panel">
+                    <h3 class="section-title">
+                        <span><i class="fas fa-brain"></i> AI Resume Audit Reports</span>
+                        {% if not current_user.openai_key %}
+                            <span class="no-print" style="font-size: 0.75rem; color: var(--text-muted); background: rgba(255,255,255,0.05); padding: 0.2rem 0.5rem; border-radius: 6px;">Heuristic Engine</span>
+                        {% else %}
+                            <span class="no-print" style="font-size: 0.75rem; color: var(--color-success); background: rgba(16,185,129,0.1); padding: 0.2rem 0.5rem; border-radius: 6px;">GPT-3.5 Active</span>
+                        {% endif %}
+                    </h3>
+
+                    <!-- Strengths -->
+                    <div class="suggestion-section strengths">
+                        <h4><i class="fas fa-shield-halved"></i> Highlighted Strengths</h4>
+                        <ul class="suggestion-list" id="strengths-list">
+                            {% for strength in suggestions.strengths %}
+                                <li>{{ strength }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+
+                    <!-- Weaknesses -->
+                    <div class="suggestion-section weaknesses">
+                        <h4><i class="fas fa-triangle-exclamation"></i> Gaps & Weaknesses</h4>
+                        <ul class="suggestion-list" id="weaknesses-list">
+                            {% for weakness in suggestions.weaknesses %}
+                                <li>{{ weakness }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+
+                    <!-- ATS Improvements -->
+                    <div class="suggestion-section ats-tips">
+                        <h4><i class="fas fa-gears"></i> Key ATS Optimizations</h4>
+                        <ul class="suggestion-list" id="ats-improvements-list">
+                            {% for imp in suggestions.ats_improvements %}
+                                <li>{{ imp }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Past Job Description Matches (Historical Records) -->
+                {% if past_matches and past_matches|length > 1 %}
+                    <div class="glass-panel past-matches-panel no-print">
+                        <h3 style="font-size: 1.15rem; margin-bottom: 1rem;"><i class="fas fa-folder-closed"></i> Previous Matches</h3>
+                        <div class="table-responsive">
+                            <table style="font-size: 0.85rem;">
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Job Description Snippet</th>
+                                        <th>Match Score</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for match in past_matches[1:] %}
+                                        <tr>
+                                            <td>{{ match.match_date }}</td>
+                                            <td style="max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                                {{ match.jd_text }}
+                                            </td>
+                                            <td>
+                                                <span class="score-badge {% if match.match_score >= 80 %}excellent{% elif match.match_score >= 50 %}good{% else %}poor{% endif %}">
+                                                    {{ match.match_score }}%
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                {% endif %}
+
+            </div>
+
+        </div>
+    </div>
+
+    <!-- API Key Modal Settings -->
+    <div id="settings-modal" class="modal-overlay">
+        <div class="modal-content">
+            <button class="modal-close" onclick="closeSettingsModal()">×</button>
+            <h3 style="font-family: var(--font-outfit); font-size: 1.35rem; margin-bottom: 0.75rem;"><i class="fas fa-key"></i> AI Key Settings</h3>
+            <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 1.25rem;">
+                Enter your Groq or OpenAI API Keys to unlock advanced resume audits. Groq is recommended and will be prioritized.
+            </p>
+            <form action="{{ url_for('update_settings') }}" method="POST">
+                <div class="form-group">
+                    <label for="groq_key">Groq API Key</label>
+                    <input type="password" id="groq_key" name="groq_key" class="form-control" placeholder="gsk-..." value="{{ current_user.groq_key if current_user and current_user.groq_key else '' }}">
+                </div>
+                <div class="form-group" style="margin-top: 1rem;">
+                    <label for="openai_key">OpenAI API Key (Fallback)</label>
+                    <input type="password" id="openai_key" name="openai_key" class="form-control" placeholder="sk-..." value="{{ current_user.openai_key if current_user and current_user.openai_key else '' }}">
+                </div>
+                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1.25rem;">Save Settings</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Main Results JS -->
+    <script>
+        const resumeId = "{{ resume.id }}";
+        const initialScore = parseInt("{{ resume.ats_score }}");
+        const initialJdMatch = "{{ 'true' if jd_match else 'false' }}";
+        const initialJdScore = parseInt("{{ jd_match.match_score if jd_match else 0 }}");
+
+        // Settings Modal
+        function openSettingsModal() {
+            document.getElementById('settings-modal').style.display = 'flex';
+        }
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').style.display = 'none';
+        }
+
+        // Initialize overall ATS gauge chart using Chart.js
+        let scoreChart = null;
+        let jdGaugeChart = null;
+
+        function initAtsScoreChart() {
+            const ctx = document.getElementById('scoreChart').getContext('2d');
+            const rem = 100 - initialScore;
+            
+            // Set colors based on score
+            let color = '#6366f1'; // Indigo default
+            if (initialScore >= 80) color = '#10b981'; // Success Green
+            else if (initialScore < 50) color = '#ef4444'; // Danger Red
+
+            scoreChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    datasets: [{
+                        data: [initialScore, rem],
+                        backgroundColor: [color, 'rgba(255, 255, 255, 0.05)'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    cutout: '82%',
+                    rotation: -90,
+                    circumference: 180,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { enabled: false }
+                    }
+                }
+            });
+        }
+
+        function initJdMatchChart(score) {
+            const ctx = document.getElementById('jdGaugeChart').getContext('2d');
+            const rem = 100 - score;
+            
+            let color = '#a855f7'; // Purple default
+            if (score >= 80) color = '#10b981';
+            else if (score < 50) color = '#ef4444';
+
+            if (jdGaugeChart) {
+                jdGaugeChart.destroy();
+            }
+
+            jdGaugeChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    datasets: [{
+                        data: [score, rem],
+                        backgroundColor: [color, 'rgba(255, 255, 255, 0.05)'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '80%',
+                    rotation: -90,
+                    circumference: 180,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { enabled: false }
+                    }
+                }
+            });
+        }
+
+        // AJAX Job Description match submission
+        async function submitJdForm(event) {
+            event.preventDefault();
+            const jdText = document.getElementById('jd-text-input').value.strip ? document.getElementById('jd-text-input').value.strip() : document.getElementById('jd-text-input').value;
+            
+            // UI elements
+            const spinner = document.getElementById('matching-spinner');
+            const resultsPanel = document.getElementById('jd-results-panel');
+            const submitBtn = document.querySelector('#jd-match-form button');
+
+            // Set loading state
+            spinner.style.display = 'block';
+            resultsPanel.style.display = 'none';
+            submitBtn.setAttribute('disabled', 'true');
+
+            try {
+                const formData = new FormData();
+                formData.append('job_description', jdText);
+
+                const response = await fetch(`/match_jd/${resumeId}`, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    // Update JD Score Display
+                    document.getElementById('jd-score-display').innerText = data.match_score + '%';
+
+                    // Update Matched Skills List
+                    const matchedList = document.getElementById('matched-skills-list');
+                    matchedList.innerHTML = '';
+                    data.matched_skills.forEach(skill => {
+                        const tag = document.createElement('span');
+                        tag.className = 'skill-tag matched';
+                        tag.innerText = skill;
+                        matchedList.appendChild(tag);
+                    });
+                    document.getElementById('count-matched').innerText = data.matched_skills.length;
+
+                    // Update Missing Skills List
+                    const missingList = document.getElementById('missing-skills-list');
+                    missingList.innerHTML = '';
+                    data.missing_skills.forEach(skill => {
+                        const tag = document.createElement('span');
+                        tag.className = 'skill-tag missing';
+                        tag.innerText = skill;
+                        missingList.appendChild(tag);
+                    });
+                    document.getElementById('count-missing').innerText = data.missing_skills.length;
+
+                    // Update JD suggestions list
+                    const sugList = document.getElementById('jd-suggestions-list');
+                    sugList.innerHTML = '';
+                    data.suggestions.jd_suggestions.forEach(sug => {
+                        const item = document.createElement('li');
+                        item.innerText = sug;
+                        sugList.appendChild(item);
+                    });
+
+                    // Update other suggestion blocks if changed by AI parser
+                    updateSuggestionsBlock('strengths-list', data.suggestions.strengths);
+                    updateSuggestionsBlock('weaknesses-list', data.suggestions.weaknesses);
+                    updateSuggestionsBlock('ats-improvements-list', data.suggestions.ats_improvements);
+
+                    // Re-render gauge chart
+                    initJdMatchChart(data.match_score);
+
+                    // Transition UI
+                    resultsPanel.style.display = 'block';
+                    document.getElementById('jd-text-input').value = '';
+                } else {
+                    alert('Error running match: ' + data.message);
+                }
+            } catch (err) {
+                console.error(err);
+                alert('An error occurred during communication with the server.');
+            } finally {
+                spinner.style.display = 'none';
+                submitBtn.removeAttribute('disabled');
+            }
+        }
+
+        function updateSuggestionsBlock(listId, items) {
+            const list = document.getElementById(listId);
+            if (list && items) {
+                list.innerHTML = '';
+                items.forEach(item => {
+                    const li = document.createElement('li');
+                    li.innerText = item;
+                    list.appendChild(li);
+                });
+            }
+        }
+
+        // Initialize charts on window load
+        window.addEventListener('load', () => {
+            initAtsScoreChart();
+            if (initialJdMatch === 'true') {
+                initJdMatchChart(initialJdScore);
+            }
+        });
+    </script>
+</body>
+</html>

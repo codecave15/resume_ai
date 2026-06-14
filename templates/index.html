@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI-Powered ATS Resume Analyzer & Job Matcher</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <script src="https://kit.fontawesome.com/a076d05399.js" crossorigin="anonymous"></script>
+</head>
+<body>
+
+    <!-- Navigation -->
+    <nav>
+        <a href="{{ url_for('landing_page') }}" class="nav-brand">
+            <span>AI</span> Resume Analyzer
+        </a>
+        <div class="nav-links">
+            {% if session.get('user_id') %}
+                <div class="nav-user">
+                    <span class="username"><i class="far fa-user-circle"></i> Welcome, {{ session.get('username') }}</span>
+                    {% if session.get('role') == 'admin' %}
+                        <a href="{{ url_for('admin_dashboard') }}" class="btn btn-secondary btn-sm"><i class="fas fa-cog"></i> Admin</a>
+                    {% endif %}
+                    <button class="btn btn-secondary btn-sm" onclick="openSettingsModal()"><i class="fas fa-key"></i> API Key</button>
+                    <a href="{{ url_for('logout') }}" class="btn btn-danger btn-sm"><i class="fas fa-sign-out-alt"></i> Logout</a>
+                </div>
+            {% endif %}
+        </div>
+    </nav>
+
+    <!-- Flash Messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="flash-messages">
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">
+                        <span>{{ message }}</span>
+                        <button style="background:none; border:none; color:inherit; cursor:pointer;" onclick="this.parentElement.remove()">×</button>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    <div class="container">
+        {% if not session.get('user_id') %}
+            <!-- Landpage / Authenticating users -->
+            <div class="hero">
+                <h2>Optimize Your Resume For ATS Systems</h2>
+                <p>AI-Powered ATS resume analyzer. Upload your resume, extract key skills, evaluate your matching score with a job description, and get instant recommendations to beat the screening algorithms.</p>
+            </div>
+
+            <div class="auth-container">
+                <!-- Login card -->
+                <div class="glass-panel auth-card">
+                    <h3><i class="fas fa-sign-in-alt"></i> Account Login</h3>
+                    <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1.5rem;">Access your analyzed resumes and past matching scores.</p>
+                    <form action="{{ url_for('login') }}" method="POST">
+                        <div class="form-group">
+                            <label for="login-username">Username</label>
+                            <input type="text" id="login-username" name="username" class="form-control" placeholder="Enter username" required autocomplete="username">
+                        </div>
+                        <div class="form-group">
+                            <label for="login-password">Password</label>
+                            <input type="password" id="login-password" name="password" class="form-control" placeholder="Enter password" required autocomplete="current-password">
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;">
+                            <i class="fas fa-sign-in-alt"></i> Login
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Register card -->
+                <div class="glass-panel auth-card">
+                    <h3><i class="fas fa-user-plus"></i> Register Account</h3>
+                    <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1.5rem;">Sign up to start scanning and storing resume metrics.</p>
+                    <form action="{{ url_for('register') }}" method="POST">
+                        <div class="form-group">
+                            <label for="reg-username">Username</label>
+                            <input type="text" id="reg-username" name="username" class="form-control" placeholder="Choose username" required autocomplete="username">
+                        </div>
+                        <div class="form-group">
+                            <label for="reg-password">Password</label>
+                            <input type="password" id="reg-password" name="password" class="form-control" placeholder="Create password" required autocomplete="new-password">
+                        </div>
+                        <div class="form-group">
+                            <label for="reg-confirm">Confirm Password</label>
+                            <input type="password" id="reg-confirm" name="confirm_password" class="form-control" placeholder="Repeat password" required autocomplete="new-password">
+                        </div>
+                        <button type="submit" class="btn btn-secondary" style="width: 100%; margin-top: 0.5rem;">
+                            <i class="fas fa-user-plus"></i> Sign Up
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <div style="text-align: center; margin-top: 3rem; color: var(--text-muted); font-size: 0.85rem;">
+                <p>Note: Admin accounts can be accessed using username <strong>admin</strong> and password <strong>admin123</strong>.</p>
+            </div>
+
+        {% else %}
+            <!-- Authenticated User Dashboard -->
+            <div class="dashboard-grid">
+                
+                <!-- Left panel: Upload & New Analysis -->
+                <div class="glass-panel">
+                    <h3 class="section-title">
+                        <span><i class="fas fa-file-upload"></i> Analyze New Resume</span>
+                    </h3>
+                    
+                    <form id="analyze-form" action="{{ url_for('analyze_resume') }}" method="POST" enctype="multipart/form-data">
+                        <!-- Drag and Drop area -->
+                        <div class="upload-area" id="drop-zone" onclick="document.getElementById('file-input').click()">
+                            <div class="upload-icon">
+                                <i class="fas fa-cloud-upload-alt"></i>
+                            </div>
+                            <div class="upload-text">
+                                <h4>Drag & Drop Resume PDF here</h4>
+                                <p>or click to browse local files (PDF only, max 16MB)</p>
+                            </div>
+                            <input type="file" id="file-input" name="resume" accept=".pdf" style="display: none;" onchange="handleFileSelect(this)">
+                        </div>
+                        
+                        <div id="file-details" class="glass-panel" style="display: none; margin-bottom: 1.5rem; padding: 0.75rem 1rem; border-color: rgba(16, 185, 129, 0.3); background: rgba(16, 185, 129, 0.02);">
+                            <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.9rem;">
+                                <span style="font-weight: 500; color: var(--color-success);"><i class="far fa-file-pdf"></i> <span id="file-name-display">resume.pdf</span></span>
+                                <button type="button" class="btn btn-danger btn-sm" onclick="removeSelectedFile()" style="padding: 0.15rem 0.4rem; font-size: 0.75rem;">Remove</button>
+                            </div>
+                        </div>
+
+                        <!-- Optional Job Description Matching -->
+                        <div class="form-group">
+                            <label for="job_description">Job Description (Optional)</label>
+                            <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.5rem;">Paste the job description target below to calculate matching scores and list missing skills.</p>
+                            <textarea id="job_description" name="job_description" rows="5" class="form-control" placeholder="Looking for a Full-Stack Python Developer with knowledge of Flask, SQL, and Docker..."></textarea>
+                        </div>
+
+                        <button type="submit" id="submit-btn" class="btn btn-primary" style="width: 100%;" disabled>
+                            <i class="fas fa-cog"></i> Run AI Analysis
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Right panel: Quick Stats & Analysis History -->
+                <div style="display: flex; flex-direction: column; gap: 2rem;">
+                    
+                    <!-- Stats Card -->
+                    <div class="glass-panel">
+                        <h3 class="section-title"><span><i class="fas fa-chart-line"></i> Quick Stats</span></h3>
+                        <div style="display: flex; gap: 1rem; justify-content: space-around; margin-top: 1rem;">
+                            <div style="text-align: center;">
+                                <div style="font-size: 2.25rem; font-family: var(--font-outfit); font-weight: 700; color: var(--color-primary);">{{ total_resumes }}</div>
+                                <div style="font-size: 0.8rem; color: var(--text-secondary);">Resumes Analyzed</div>
+                            </div>
+                            <div style="text-align: center;">
+                                <div style="font-size: 2.25rem; font-family: var(--font-outfit); font-weight: 700; color: var(--color-success);">{{ avg_score }}%</div>
+                                <div style="font-size: 0.8rem; color: var(--text-secondary);">Avg ATS Score</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- History Card -->
+                    <div class="glass-panel" style="flex: 1; display: flex; flex-direction: column;">
+                        <h3 class="section-title"><span><i class="fas fa-history"></i> Recent Resumes</span></h3>
+                        
+                        <div class="table-responsive" style="flex: 1;">
+                            {% if resumes %}
+                                <table style="font-size: 0.85rem;">
+                                    <thead>
+                                        <tr>
+                                            <th>Filename</th>
+                                            <th>ATS Score</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for resume in resumes[:5] %}
+                                            <tr>
+                                                <td style="max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                                    {{ resume.filename }}
+                                                </td>
+                                                <td>
+                                                    {% if resume.ats_score >= 80 %}
+                                                        <span class="score-badge excellent">{{ resume.ats_score }}</span>
+                                                    {% elif resume.ats_score >= 50 %}
+                                                        <span class="score-badge good">{{ resume.ats_score }}</span>
+                                                    {% else %}
+                                                        <span class="score-badge poor">{{ resume.ats_score }}</span>
+                                                    {% endif %}
+                                                </td>
+                                                <td>
+                                                    <a href="{{ url_for('view_result', resume_id=resume.id) }}" class="btn btn-secondary btn-sm" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">
+                                                        <i class="far fa-eye"></i> View
+                                                    </a>
+                                                </td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            {% else %}
+                                <div style="text-align: center; color: var(--text-muted); margin-top: 2rem;">
+                                    <i class="far fa-folder-open" style="font-size: 2rem; margin-bottom: 0.5rem; display: block;"></i>
+                                    No resumes uploaded yet.
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- API Key Settings Modal -->
+    <div id="settings-modal" class="modal-overlay">
+        <div class="modal-content">
+            <button class="modal-close" onclick="closeSettingsModal()">×</button>
+            <h3 style="font-family: var(--font-outfit); font-size: 1.35rem; margin-bottom: 0.75rem;"><i class="fas fa-key"></i> AI Key Settings</h3>
+            <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 1.25rem;">
+                Enter your Groq or OpenAI API Keys to unlock advanced resume audits. Groq is recommended and will be prioritized.
+            </p>
+            <form action="{{ url_for('update_settings') }}" method="POST">
+                <div class="form-group">
+                    <label for="groq_key">Groq API Key</label>
+                    <input type="password" id="groq_key" name="groq_key" class="form-control" placeholder="gsk-..." value="{{ current_user.groq_key if current_user and current_user.groq_key else '' }}">
+                </div>
+                <div class="form-group" style="margin-top: 1rem;">
+                    <label for="openai_key">OpenAI API Key (Fallback)</label>
+                    <input type="password" id="openai_key" name="openai_key" class="form-control" placeholder="sk-..." value="{{ current_user.openai_key if current_user and current_user.openai_key else '' }}">
+                </div>
+                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1.25rem;">Save Settings</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Drag & Drop & Modal Scripts -->
+    <script>
+        // Settings Modal
+        function openSettingsModal() {
+            document.getElementById('settings-modal').style.display = 'flex';
+        }
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').style.display = 'none';
+        }
+
+        // Handle file selection
+        function handleFileSelect(input) {
+            const file = input.files[0];
+            if (file) {
+                if (file.type !== "application/pdf") {
+                    alert("Please select a PDF file.");
+                    input.value = "";
+                    removeSelectedFile();
+                    return;
+                }
+                document.getElementById('file-name-display').innerText = file.name;
+                document.getElementById('file-details').style.display = 'block';
+                document.getElementById('submit-btn').removeAttribute('disabled');
+            }
+        }
+
+        function removeSelectedFile() {
+            document.getElementById('file-input').value = "";
+            document.getElementById('file-details').style.display = 'none';
+            document.getElementById('submit-btn').setAttribute('disabled', 'true');
+        }
+
+        // Drag and drop zone events
+        const dropZone = document.getElementById('drop-zone');
+        if (dropZone) {
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    dropZone.classList.add('dragover');
+                }, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    dropZone.classList.remove('dragover');
+                }, false);
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                if (files.length > 0) {
+                    document.getElementById('file-input').files = files;
+                    handleFileSelect(document.getElementById('file-input'));
+                }
+            }, false);
+        }
+    </script>
+</body>
+</html>

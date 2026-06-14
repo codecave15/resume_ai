@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - AI Resume Analyzer</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+
+    <!-- Navigation -->
+    <nav>
+        <a href="{{ url_for('landing_page') }}" class="nav-brand">
+            <span>AI</span> Resume Analyzer
+        </a>
+        <div class="nav-links">
+            <a href="{{ url_for('landing_page') }}" class="btn btn-secondary btn-sm"><i class="fas fa-arrow-left"></i> Dashboard</a>
+            {% if session.get('user_id') %}
+                <div class="nav-user">
+                    <span class="username"><i class="far fa-user-circle"></i> {{ session.get('username') }} (Admin)</span>
+                    <a href="{{ url_for('logout') }}" class="btn btn-danger btn-sm"><i class="fas fa-sign-out-alt"></i> Logout</a>
+                </div>
+            {% endif %}
+        </div>
+    </nav>
+
+    <div class="container">
+        
+        <!-- Header Title -->
+        <div class="glass-panel" style="margin-bottom: 2rem;">
+            <h2 style="font-family: var(--font-outfit); font-size: 1.75rem;"><i class="fas fa-screwdriver-wrench"></i> Administrative Console</h2>
+            <p style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 0.25rem;">Monitor system usage, analyze metrics, and review uploaded resumes.</p>
+        </div>
+
+        <!-- System Stats Row -->
+        <div class="stats-row">
+            <div class="glass-panel stat-card">
+                <i class="fas fa-users" style="font-size: 1.5rem; color: var(--color-primary);"></i>
+                <div class="stat-val">{{ stats.total_users }}</div>
+                <div style="font-size: 0.8rem; color: var(--text-secondary); text-transform: uppercase;">Total Users</div>
+            </div>
+            
+            <div class="glass-panel stat-card">
+                <i class="fas fa-file-pdf" style="font-size: 1.5rem; color: var(--color-secondary);"></i>
+                <div class="stat-val">{{ stats.total_resumes }}</div>
+                <div style="font-size: 0.8rem; color: var(--text-secondary); text-transform: uppercase;">Resumes Uploaded</div>
+            </div>
+
+            <div class="glass-panel stat-card">
+                <i class="fas fa-compress-arrows-alt" style="font-size: 1.5rem; color: var(--color-success);"></i>
+                <div class="stat-val">{{ stats.total_matches }}</div>
+                <div style="font-size: 0.8rem; color: var(--text-secondary); text-transform: uppercase;">JD Matches Run</div>
+            </div>
+
+            <div class="glass-panel stat-card">
+                <i class="fas fa-chart-pie" style="font-size: 1.5rem; color: var(--color-warning);"></i>
+                <div class="stat-val">{{ stats.avg_ats }}%</div>
+                <div style="font-size: 0.8rem; color: var(--text-secondary); text-transform: uppercase;">System Avg ATS</div>
+            </div>
+        </div>
+
+        <!-- Management Sections (Side by Side / Grid) -->
+        <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 2rem; align-items: start;">
+            
+            <!-- Users list -->
+            <div class="glass-panel">
+                <h3 class="section-title"><span><i class="fas fa-users-gear"></i> System Users</span></h3>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Username</th>
+                                <th>Role</th>
+                                <th>OpenAI Key</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for u in users %}
+                                <tr>
+                                    <td style="font-weight: 500;">{{ u.username }}</td>
+                                    <td>
+                                        <span style="font-size: 0.75rem; padding: 0.15rem 0.4rem; border-radius: 4px; font-weight: 600; background: {% if u.role == 'admin' %}rgba(168,85,247,0.15); color: var(--color-secondary);{% else %}rgba(255,255,255,0.05); color: var(--text-secondary);{% endif %}">
+                                            {{ u.role|upper }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        {% if u.has_key %}
+                                            <span style="color: var(--color-success); font-size: 0.85rem;"><i class="fas fa-check"></i> Configured</span>
+                                        {% else %}
+                                            <span style="color: var(--text-muted); font-size: 0.85rem;">None</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Resumes history (All users) -->
+            <div class="glass-panel">
+                <h3 class="section-title"><span><i class="fas fa-file-invoice"></i> All Analyzed Resumes</span></h3>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Resume Filename</th>
+                                <th>Uploaded By</th>
+                                <th>Upload Date</th>
+                                <th>ATS Score</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% if resumes %}
+                                {% for r in resumes %}
+                                    <tr>
+                                        <td style="max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500;">
+                                            {{ r.filename }}
+                                        </td>
+                                        <td>{{ r.username }}</td>
+                                        <td style="font-size: 0.8rem; color: var(--text-secondary);">{{ r.upload_date }}</td>
+                                        <td>
+                                            {% if r.ats_score >= 80 %}
+                                                <span class="score-badge excellent">{{ r.ats_score }}</span>
+                                            {% elif r.ats_score >= 50 %}
+                                                <span class="score-badge good">{{ r.ats_score }}</span>
+                                            {% else %}
+                                                <span class="score-badge poor">{{ r.ats_score }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <a href="{{ url_for('view_result', resume_id=r.id) }}" class="btn btn-secondary btn-sm" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">
+                                                <i class="far fa-eye"></i> View Report
+                                            </a>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            {% else %}
+                                <tr>
+                                    <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 2rem 0;">
+                                        No resumes have been uploaded in the system yet.
+                                    </td>
+                                </tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+</body>
+</html>
